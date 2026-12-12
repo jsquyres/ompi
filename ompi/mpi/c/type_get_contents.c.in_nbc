@@ -88,6 +88,11 @@ PROTOTYPE ERROR_CLASS  type_get_contents(DATATYPE mtype,
                                 MPI_ERR_INTERN, FUNC_NAME );
     }
 
+#if OMPI_ABI_SRC
+    /* Some of the integers may be MPI constants */
+    ompi_convert_type_contents_integers_ompi_to_standard(type, ci, cl, array_of_integers);
+#endif
+
     for( i = 0; i < cd; i++ ) {
         /* if we have a predefined datatype then we return directly a pointer to
          * the datatype, otherwise we should create a copy and give back the copy.

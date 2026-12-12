@@ -406,6 +406,96 @@ class TestObjHandleConverter(unittest.TestCase):
         self.assertNotIn('uint64_t', self.text)
 
 
+def render_converters(*method_names):
+    """Render the named ABIConverterBuilder functions; return the text."""
+    buf = io.StringIO()
+    builder = c.ABIConverterBuilder(util.OutputFile(buf))
+    for method_name in method_names:
+        getattr(builder, method_name)()
+    return buf.getvalue()
+
+
+class TestPvarHandleConverters(unittest.TestCase):
+    """Predefined MPI_T pvar handles are converted in both directions.
+
+    MPI_T_PVAR_ALL_HANDLES used to be passed through unconverted, so the
+    back end dereferenced its ABI value (1) as if it were a real handle.
+    """
+
+    NAMES = ('MPI_T_PVAR_HANDLE_NULL', 'MPI_T_PVAR_ALL_HANDLES')
+
+    def test_abi_to_intern(self):
+        text = render_converters('generate_pvar_handle_convert_fn')
+        for name in self.NAMES:
+            with self.subTest(handle=name):
+                self.assertRegex(text, r'%s == pvar_handle\) \{\s+return %s;' % (
+                    util.abi_internal_name(name), name))
+
+    def test_intern_to_abi(self):
+        text = render_converters('generate_pvar_handle_convert_fn_intern_to_abi')
+        for name in self.NAMES:
+            with self.subTest(handle=name):
+                self.assertRegex(text, r'%s == pvar_handle\) \{\s+return %s;' % (
+                    name, util.abi_internal_name(name)))
+
+
+class TestTypeContentsConverters(unittest.TestCase):
+    """MPI_Type_get_contents[_c] must return ABI values for MPI constants."""
+
+    def test_constants_are_converted_to_abi_values(self):
+        text = render_converters(
+            'generate_subarray_order_convert_fn_intern_to_abi',
+            'generate_subarray_distrib_types_convert_fn_intern_to_abi',
+            'generate_subarray_dargs_types_convert_fn_intern_to_abi')
+        for name in (consts.SUBARRAY_ORDER_TYPES +
+                     consts.SUBARRAY_DISTRIB_TYPES +
+                     consts.SUBARRAY_DARGS_TYPES):
+            with self.subTest(constant=name):
+                self.assertRegex(text, r'\(%s == \w+\) \{\s+return %s;' % (
+                    name, util.abi_internal_name(name)))
+
+    def test_only_the_constants_are_converted(self):
+        # The other integers are plain numbers and must be left alone.
+        text = render_converters(
+            'generate_type_contents_integers_convert_fn_intern_to_abi')
+        to_abi = consts.ConvertOMPIToStandard
+        subarray, darray = re.search(
+            r'if \(MPI_COMBINER_SUBARRAY == combiner \|\| '
+            r'MPI_COMBINER_DARRAY == combiner\) \{(.*?)\}\s*'
+            r'if \(MPI_COMBINER_DARRAY == combiner\) \{(.*)', text,
+            re.DOTALL).groups()
+
+        # Everything that is modified, and how
+        element = r'(\w+\[[^]]*\]) = (\w+)\(\1\);'
+        order = [('integers[num_integers - 1]', to_abi.SUBARRAY_ORDER)]
+        dists = [('distribs[i]', to_abi.SUBARRAY_DISTRIB_TYPES),
+                 ('dargs[i]', to_abi.SUBARRAY_DARGS_TYPES)]
+        self.assertEqual(re.findall(element, subarray), order)
+        self.assertEqual(re.findall(element, darray), dists)
+        self.assertEqual(len(re.findall(r'\] = ', text)), 3)
+
+        # Where the darray constants are: after size, rank, ndims, and the
+        # array sizes, unless those were returned as large counts.
+        for line in ('const int ndims = integers[2];',
+                     'int *distribs = &integers[3 + '
+                     '(0 == num_large_counts ? ndims : 0)];',
+                     'int *dargs = distribs + ndims;',
+                     'for (int i = 0; i < ndims; ++i) {'):
+            with self.subTest(line=line):
+                self.assertIn(line, darray)
+
+    def test_only_the_standard_abi_templates_convert(self):
+        # The Open MPI ABI returns its own values, so the call must be
+        # inside an OMPI_ABI_SRC block in both templates.
+        convert_fn = consts.ConvertOMPIToStandard.TYPE_CONTENTS_INTEGERS
+        for name in ('type_get_contents.c.in_nbc',
+                     'type_get_contents_c.c.in_obc'):
+            with self.subTest(template=name):
+                text = (_C_TEMPLATE_DIR / name).read_text()
+                self.assertRegex(
+                    text, r'#if OMPI_ABI_SRC\n[^#]*%s\([^#]*#endif' % convert_fn)
+
+
 class TestSharedDomainKnowledge(unittest.TestCase):
     """The two ABI generators must agree, and must agree with mpi.h.
 
