@@ -91,6 +91,11 @@ PROTOTYPE ERROR_CLASS type_get_contents_c(DATATYPE mtype,
                                 MPI_ERR_INTERN, FUNC_NAME );
     }
 
+#if OMPI_ABI_SRC
+    /* Some of the integers may be MPI constants */
+    ompi_convert_type_contents_integers_ompi_to_standard(type, ci, cl, array_of_integers);
+#endif
+
     /* Iterate over the actual number of constituent datatypes (cd), not
      * the caller-provided capacity (max_datatypes): only the first cd
      * entries of array_of_datatypes[] were filled in above, so iterating

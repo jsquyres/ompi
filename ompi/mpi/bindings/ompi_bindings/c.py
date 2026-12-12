@@ -2,6 +2,7 @@
 # Copyright (c) 2023      Research Organization for Information Science
 #                         and Technology (RIST).  All rights reserved.
 # Copyright (c) 2026      NVIDIA Corporation.  All rights reserved.
+# Copyright (c) 2026      Jeffrey M. Squyres.  All rights reserved.
 # $COPYRIGHT$
 # SPDX-License-Identifier: BSD-3-Clause-Open-MPI
 #
@@ -395,6 +396,44 @@ class ABIConverterBuilder:
     def generate_subarray_dargs_types_convert_fn(self):
         self.generic_convert(ConvertFuncs.SUBARRAY_DARGS_TYPES, 'darg', 'int', consts.SUBARRAY_DARGS_TYPES)
 
+    def generate_subarray_order_convert_fn_intern_to_abi(self):
+        self.generic_convert_reverse(ConvertOMPIToStandard.SUBARRAY_ORDER, 'order', 'int', consts.SUBARRAY_ORDER_TYPES)
+
+    def generate_subarray_distrib_types_convert_fn_intern_to_abi(self):
+        self.generic_convert_reverse(ConvertOMPIToStandard.SUBARRAY_DISTRIB_TYPES, 'dist', 'int', consts.SUBARRAY_DISTRIB_TYPES)
+
+    def generate_subarray_dargs_types_convert_fn_intern_to_abi(self):
+        self.generic_convert_reverse(ConvertOMPIToStandard.SUBARRAY_DARGS_TYPES, 'darg', 'int', consts.SUBARRAY_DARGS_TYPES)
+
+    def generate_type_contents_integers_convert_fn_intern_to_abi(self):
+        """Convert the integers returned by MPI_Type_get_contents[_c].
+
+        Which of them are MPI constants, rather than plain numbers that must
+        be left alone, depends on the combiner.  The positions follow from
+        the order of the constructor arguments (MPI-5.0 section 5.1.13).
+        Types built with the MPI_Count constructors return the array sizes
+        as large counts, so those are then absent from the integers.
+        """
+        self.dump(f'{consts.INLINE_ATTRS} void {ConvertOMPIToStandard.TYPE_CONTENTS_INTEGERS}(int combiner, size_t num_integers, size_t num_large_counts, int *integers)')
+        self.dump('{')
+        lines = []
+        lines.append('if (MPI_COMBINER_SUBARRAY == combiner || MPI_COMBINER_DARRAY == combiner) {')
+        lines.append('// The order is always the last integer')
+        lines.append(f'integers[num_integers - 1] = {ConvertOMPIToStandard.SUBARRAY_ORDER}(integers[num_integers - 1]);')
+        lines.append('}')
+        lines.append('if (MPI_COMBINER_DARRAY == combiner) {')
+        lines.append('// size, rank, ndims, [gsizes], distribs, dargs, psizes, order')
+        lines.append('const int ndims = integers[2];')
+        lines.append('int *distribs = &integers[3 + (0 == num_large_counts ? ndims : 0)];')
+        lines.append('int *dargs = distribs + ndims;')
+        lines.append('for (int i = 0; i < ndims; ++i) {')
+        lines.append(f'distribs[i] = {ConvertOMPIToStandard.SUBARRAY_DISTRIB_TYPES}(distribs[i]);')
+        lines.append(f'dargs[i] = {ConvertOMPIToStandard.SUBARRAY_DARGS_TYPES}(dargs[i]);')
+        lines.append('}')
+        lines.append('}')
+        self.dump_lines(lines)
+        self.dump('}')
+
     def generate_whence_convert_fn(self):
         self.generic_convert(ConvertFuncs.WHENCE, 'whence', 'int', consts.WHENCE_VALUES)
 
@@ -723,6 +762,12 @@ extern "C" {
         self.generate_buffer_convert_fn()
         self.generate_buffer_convert_fn_intern_to_abi()
 
+        self.generate_subarray_order_convert_fn()
+        self.generate_subarray_order_convert_fn_intern_to_abi()
+        self.generate_subarray_distrib_types_convert_fn()
+        self.generate_subarray_distrib_types_convert_fn_intern_to_abi()
+        self.generate_subarray_dargs_types_convert_fn()
+        self.generate_subarray_dargs_types_convert_fn_intern_to_abi()
         #
         # the following only need abi to intern converters
         #
@@ -734,9 +779,6 @@ extern "C" {
         self.generate_win_delete_attr_convert_fn()
         self.generate_comm_split_type_convert_fn()
         self.generate_weight_convert_fn()
-        self.generate_subarray_order_convert_fn()
-        self.generate_subarray_distrib_types_convert_fn()
-        self.generate_subarray_dargs_types_convert_fn()
         self.generate_root_convert_fn()
         self.generate_t_cb_safety_convert_fn()
         self.generate_win_lock_convert_fn()
@@ -750,6 +792,7 @@ extern "C" {
         self.generate_combiner_convert_fn_intern_to_abi()
         self.generate_topo_convert_fn_intern_to_abi()
         self.generate_win_flavor_convert_fn_intern_to_abi()
+        self.generate_type_contents_integers_convert_fn_intern_to_abi()
 
         self.dump("""
 #if defined(c_plusplus) || defined(__cplusplus)
