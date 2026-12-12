@@ -396,6 +396,7 @@ def _classify_api(srcdir, api_key, api):
         "feature": _feature_requirement(family),
         "callback": callback,
         "requires_callback_test": callback,
+        "large_count_base": None,
         "languages": {
             "c": c_expressible,
             "mpif.h": (
@@ -405,6 +406,48 @@ def _classify_api(srcdir, api_key, api):
             "use mpi_f08": f08_expressible,
         },
     }
+
+
+def _has_large_count_variant(api):
+    """Return whether an API metadata entry has a C "_c" binding.
+
+    This is the rule pympistandard uses to emit the large-count
+    ("embiggened") binding: any parameter or return value of a POLY*
+    kind.  Callback typedefs and predefined callback functions have
+    embiggened typedefs, not separate "_c" functions, so they are
+    excluded.
+    """
+    attrs = api.get("attributes", {})
+    if not attrs.get("c_expressible"):
+        return False
+    if attrs.get("callback") or attrs.get("predefined_function"):
+        return False
+    return (
+        any(param.get("kind", "").startswith("POLY")
+            for param in api.get("parameters", [])) or
+        api.get("return_kind", "").startswith("POLY")
+    )
+
+
+def _large_count_entry(base):
+    """Derive the manifest entry of a C "_c" large-count binding.
+
+    The API metadata has one entry per MPI procedure; the C "_c"
+    variant is generated from the same Open MPI binding template, so it
+    shares the base entry's classification.  It exists only in C.
+    """
+    entry = dict(base)
+    entry["key"] = base["key"] + "_c"
+    entry["name"] = base["name"] + "_c"
+    entry["stem"] = base["stem"] + "_c"
+    entry["large_count_base"] = base["name"]
+    entry["languages"] = {
+        "c": True,
+        "mpif.h": False,
+        "use mpi": False,
+        "use mpi_f08": False,
+    }
+    return entry
 
 
 def _classify_constant(key, constant):
@@ -480,10 +523,12 @@ def build_manifest(srcdir, builddir):
     fortran = _detect_fortran_support(builddir)
     optional_features = _detect_optional_features(builddir)
 
-    api_entries = [
-        _classify_api(srcdir, key, api)
-        for key, api in sorted(metadata["apis"].items())
-    ]
+    api_entries = []
+    for key, api in sorted(metadata["apis"].items()):
+        entry = _classify_api(srcdir, key, api)
+        api_entries.append(entry)
+        if _has_large_count_variant(api):
+            api_entries.append(_large_count_entry(entry))
     constant_entries = [
         _classify_constant(key, constant)
         for key, constant in sorted(metadata["constants"].items())
