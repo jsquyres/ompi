@@ -54,8 +54,10 @@ from _abi_installed import (
     _expected_abi_typedef_names,
     _linux_library_line,
     _linux_resolved_library,
+    _open_mpi_library_stem,
     _parse_c_header_typedef_names,
     _parse_c_signature,
+    _parse_direct_dependencies,
     _wrapper_selects_abi_header,
 )
 from _abi_tables import (
@@ -606,6 +608,45 @@ class InstalledParserTests(unittest.TestCase):
                          "/opt/open mpi/lib/libmpi_abi.0.dylib")
         self.assertEqual(_darwin_otool_install_name("  /plain/path.dylib  "),
                          "/plain/path.dylib")
+
+    def test_parse_direct_dependencies(self):
+        otool = "\n".join([
+            "/run/My MPI/probe:",
+            "\t/run/My MPI/lib/libmpi_abi.0.dylib (compatibility version "
+            "1.0.0, current version 1.0.0)",
+            "\t/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, "
+            "current version 1351.0.0)",
+            "",
+        ])
+        self.assertEqual(_parse_direct_dependencies(otool, True),
+                         ["/run/My MPI/lib/libmpi_abi.0.dylib",
+                          "/usr/lib/libSystem.B.dylib"])
+        readelf = "\n".join([
+            " 0x0000000000000001 (NEEDED)             "
+            "Shared library: [libmpi_abi.so.0]",
+            " 0x0000000000000001 (NEEDED)             "
+            "Shared library: [libc.so.6]",
+            " 0x000000000000000c (INIT)               0x1000",
+        ])
+        self.assertEqual(_parse_direct_dependencies(readelf, False),
+                         ["libmpi_abi.so.0", "libc.so.6"])
+
+    def test_open_mpi_library_stem(self):
+        self.assertEqual(_open_mpi_library_stem("libmpi_abi.so.0"), "mpi_abi")
+        self.assertEqual(_open_mpi_library_stem("libmpi_abi.so"), "mpi_abi")
+        self.assertEqual(
+            _open_mpi_library_stem("/run/My MPI/lib/libmpi_abi.0.dylib"),
+            "mpi_abi")
+        self.assertEqual(
+            _open_mpi_library_stem("@rpath/libopen-pal.80.dylib"),
+            "open-pal")
+        self.assertEqual(_open_mpi_library_stem("libopen_mpi.so.0.0.0"),
+                         "open_mpi")
+        self.assertEqual(_open_mpi_library_stem("libmpi.so.40"), "mpi")
+        # System libraries, wherever they are, are not Open MPI's.
+        for name in ("libc.so.6", "libm.so.6", "/usr/lib/libSystem.B.dylib",
+                     "ld-linux-x86-64.so.2", "libmpich.so.12"):
+            self.assertIsNone(_open_mpi_library_stem(name), name)
 
     def test_linux_library_line_and_resolution(self):
         output = "\n".join([
