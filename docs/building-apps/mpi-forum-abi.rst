@@ -247,7 +247,11 @@ bound to that ABI:
   ``libmpi``.
 
 The two ABIs are *source*-compatible: the same MPI source code can be
-compiled either way.  They are not *binary*-compatible with each other.
+compiled either way, unless it uses MPI features that were deprecated in
+MPI-3.1 or earlier.  As the MPI standard requires, ``mpi.h`` for the MPI
+Forum ABI does not provide those; see :ref:`this section
+<label-deprecated-functions>` for what to use instead.  The two ABIs are
+not *binary*-compatible with each other.
 
 .. important:: The choice of ABI is made at compile time and cannot be
                changed afterward.  To move an already-built application
