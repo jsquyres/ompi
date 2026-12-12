@@ -2134,6 +2134,7 @@ INSTALLED_C_CALLBACK_PROBES = (
         "family": "callback_mpit",
         "rank_count": 1,
         "api_names": (
+            "MPI_T_event_callback_get_info",
             "MPI_T_event_copy",
             "MPI_T_event_get_source",
             "MPI_T_event_get_timestamp",
