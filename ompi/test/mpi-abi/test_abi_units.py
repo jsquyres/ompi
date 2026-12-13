@@ -54,6 +54,7 @@ from _abi_installed import (
     _expected_abi_typedef_names,
     _linux_library_line,
     _linux_resolved_library,
+    _non_mpi_exports,
     _open_mpi_library_stem,
     _parse_c_header_typedef_names,
     _parse_c_signature,
@@ -665,6 +666,17 @@ class InstalledParserTests(unittest.TestCase):
         for name in ("ld-linux-x86-64.so.2", "libmpi_abi.a",
                      "libmpi_abi.txt", "mpi_abi.so"):
             self.assertIsNone(_open_mpi_library_stem(name), name)
+
+    def test_non_mpi_exports(self):
+        symbols = {"MPI_Send", "PMPI_Send", "MPIX_Query_cuda_support",
+                   "PMPIX_Query_cuda_support", "init", "fini", "_bss_start",
+                   "edata", "end", "DYNAMIC", "GLOBAL_OFFSET_TABLE_",
+                   "ompi_convert_abi_obj_handle_intern_obj_handle",
+                   "mpi_send_", "opal_output"}
+        self.assertEqual(
+            _non_mpi_exports(symbols),
+            ["mpi_send_", "ompi_convert_abi_obj_handle_intern_obj_handle",
+             "opal_output"])
 
     def test_linux_library_line_and_resolution(self):
         output = "\n".join([
