@@ -604,7 +604,7 @@ class ABIConverterBuilder:
     ]
 
     def generate_obj_handle_convert_fn(self, header_only=False):
-        fn = 'void *ompi_convert_abi_obj_handle_intern_obj_handle(void *obj_handle)'
+        fn = 'OMPI_HIDDEN void *ompi_convert_abi_obj_handle_intern_obj_handle(void *obj_handle)'
         if header_only == True:
             self.dump(f'{fn};')
             return
